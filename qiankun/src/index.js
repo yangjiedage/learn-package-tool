@@ -1,8 +1,20 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
+import { registerMicroApps, start } from 'qiankun';
 import App from './App';
 
 const container = document.getElementById('root');
 const root = createRoot(container);
 
 root.render(<App />);
+
+registerMicroApps([
+  {
+    name: 'pnpm-tool',
+    entry: '//localhost:3001',
+    container: '#sub-app-container',
+    activeRule: '/pnpm-tool',
+  },
+]);
+
+start();

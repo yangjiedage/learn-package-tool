@@ -16,6 +16,25 @@ module.exports = (env, argv) => {
     module: {
       rules: [
         {
+          test: /\.module\.css$/,
+          use: [
+            'style-loader',
+            {
+              loader: 'css-loader',
+              options: {
+                modules: {
+                  localIdentName: '[name]__[local]--[hash:base64:5]',
+                },
+              },
+            },
+          ],
+        },
+        {
+          test: /\.css$/,
+          exclude: /\.module\.css$/,
+          use: ['style-loader', 'css-loader'],
+        },
+        {
           test: /\.(js|jsx)$/,
           exclude: /node_modules/,
           use: {
@@ -47,6 +66,9 @@ module.exports = (env, argv) => {
       port: 3000,
       open: false,
       historyApiFallback: true,
+      headers: {
+        'Access-Control-Allow-Origin': '*',
+      },
     },
   };
 };
