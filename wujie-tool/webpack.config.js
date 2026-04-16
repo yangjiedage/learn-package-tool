@@ -164,11 +164,13 @@ module.exports = (env, argv) => {
     ],
     devServer: {
       hot: true,
-      port: 3001,
+      port: 3000,
       open: false,
       historyApiFallback: true,
       headers: {
         'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Headers': '*',
+        'Access-Control-Allow-Methods': '*',
       },
     },
   };

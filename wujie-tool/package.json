@@ -12,7 +12,9 @@
   "license": "ISC",
   "dependencies": {
     "react": "^19.2.4",
-    "react-dom": "^19.2.4"
+    "react-dom": "^19.2.4",
+    "wujie": "^1.0.29",
+    "wujie-react": "^1.0.29"
   },
   "devDependencies": {
     "@babel/core": "^7.29.0",

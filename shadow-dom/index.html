@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>微前端加载器 - 类似 wujie 实现</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+        }
+        h1 { color: red; }
+        p { font-size: 20px; }
+        #shadow-container {
+            width: 100%;
+            height: 600px;
+            border: 2px solid #e0e0e0;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <h1>主应用 - 微前端加载器</h1>
+    <p>下方嵌入的是子应用 (http://localhost:3002)</p>
+    <div id="shadow-container"></div>
+
+    <script>
+        class WuJieLikeLoader {
+            constructor(options) {
+                this.url = options.url;
+                this.container = options.container;
+                this.name = options.name || 'wujie-app';
+                this.props = options.props || {};
+                this.shadowRoot = null;
+                this.iframe = null;
+            }
+
+            async bootstrap() {
+                await this.fetchHTML();
+                this.createShadowDOM();
+                this.createIframe();
+                this.mountContent();
+                this.executeScripts();
+            }
+
+            async fetchHTML() {
+                const response = await fetch(this.url);
+                this.rawHTML = await response.text();
+            }
+
+            createShadowDOM() {
+                this.shadowRoot = this.container.attachShadow({ mode: 'open' });
+            }
+
+            createIframe() {
+                this.iframe = document.createElement('iframe');
+                this.iframe.style.cssText = 'display:none;width:0;height:0;position:absolute;left:-9999px;';
+                this.iframe.sandbox = 'allow-scripts allow-same-origin allow-forms allow-popups';
+                document.body.appendChild(this.iframe);
+
+                const iframeDoc = this.iframe.contentDocument;
+                iframeDoc.open();
+                iframeDoc.write(`
+                    <!DOCTYPE html>
+                    <html>
+                    <head>
+                        <base href="${this.url}">
+                    </head>
+                    <body></body>
+                    </html>
+                `);
+                iframeDoc.close();
+
+                this.setupWujieEnv();
+            }
+
+            setupWujieEnv() {
+                const iframeWin = this.iframe.contentWindow;
+                iframeWin.__POWERED_BY_WUJIE__ = true;
+                iframeWin.__WUJIE__ = {
+                    name: this.name,
+                    url: this.url,
+                    props: this.props
+                };
+                iframeWin.$wujie = { props: this.props };
+
+                window.__POWERED_BY_WUJIE__ = true;
+                window.__WUJIE__ = {
+                    name: this.name,
+                    url: this.url,
+                    props: this.props
+                };
+                window.$wujie = { props: this.props };
+            }
+
+            resolveUrl(url) {
+                if (!url) return '';
+                if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('//')) return url;
+                return new URL(url, this.url).href;
+            }
+
+            mountContent() {
+                const parser = new DOMParser();
+                const doc = parser.parseFromString(this.rawHTML, 'text/html');
+                
+                const base = document.createElement('base');
+                base.href = this.url;
+                this.shadowRoot.appendChild(base);
+
+                doc.querySelectorAll('link[rel="stylesheet"]').forEach(link => {
+                    const newLink = document.createElement('link');
+                    newLink.rel = 'stylesheet';
+                    newLink.href = this.resolveUrl(link.getAttribute('href'));
+                    this.shadowRoot.appendChild(newLink);
+                });
+
+                doc.querySelectorAll('style').forEach(style => {
+                    const newStyle = document.createElement('style');
+                    newStyle.textContent = style.textContent;
+                    this.shadowRoot.appendChild(newStyle);
+                });
+
+                const bodyClone = doc.body.cloneNode(true);
+                bodyClone.querySelectorAll('script, style, link[rel="stylesheet"]').forEach(el => el.remove());
+                this.shadowRoot.innerHTML += bodyClone.innerHTML;
+
+                this.scripts = [];
+                doc.querySelectorAll('script').forEach(script => {
+                    const src = script.getAttribute('src');
+                    if (src) {
+                        this.scripts.push({ type: 'external', src: this.resolveUrl(src) });
+                    } else if (script.textContent.trim()) {
+                        this.scripts.push({ type: 'inline', content: script.textContent });
+                    }
+                });
+                console.log('scripts', this.scripts);
+            }
+
+            executeScripts() {
+                let index = 0;
+
+                const executeNext = () => {
+                    if (index >= this.scripts.length) {
+                        setTimeout(() => this.mountApp(), 100);
+                        return;
+                    }
+
+                    const script = this.scripts[index];
+                    index++;
+
+                    if (script.type === 'external') {
+                        this.loadExternalScript(script.src, executeNext);
+                    } else {
+                        this.executeInlineScript(script.content);
+                        executeNext();
+                    }
+                };
+
+                executeNext();
+            }
+
+            loadExternalScript(src, callback) {
+                const iframeDoc = this.iframe.contentDocument;
+                const iframeScript = iframeDoc.createElement('script');
+                iframeScript.src = src;
+
+                const done = () => {
+                    const shadowScript = document.createElement('script');
+                    shadowScript.src = src;
+                    shadowScript.onload = callback;
+                    shadowScript.onerror = callback;
+                    this.shadowRoot.appendChild(shadowScript);
+                };
+
+                iframeScript.onload = done;
+                iframeScript.onerror = done;
+                iframeDoc.head.appendChild(iframeScript);
+            }
+
+            executeInlineScript(content) {
+                const iframeDoc = this.iframe.contentDocument;
+                const iframeScript = iframeDoc.createElement('script');
+                iframeScript.textContent = content;
+                iframeDoc.head.appendChild(iframeScript);
+
+                try {
+                    const shadowScript = document.createElement('script');
+                    shadowScript.textContent = content;
+                    this.shadowRoot.appendChild(shadowScript);
+                    shadowScript.remove();
+                } catch (e) {
+                    console.warn('Shadow inline script failed:', e);
+                }
+            }
+
+            mountApp() {
+                const iframeWin = this.iframe.contentWindow;
+                if (iframeWin.__WUJIE_MOUNT) {
+                    iframeWin.__WUJIE_MOUNT();
+                }
+                
+                if (window.__WUJIE_MOUNT) {
+                    window.__WUJIE_MOUNT();
+                }
+            }
+        }
+
+        const container = document.getElementById('shadow-container');
+        const loader = new WuJieLikeLoader({
+            url: 'http://localhost:3002',
+            container: container,
+            name: 'wujie-component',
+            props: {
+                jump: (path) => console.log('jump to', path),
+                token: "heavy-metal-token-123"
+            }
+        });
+
+        loader.bootstrap().catch(err => {
+            console.error('Failed to load:', err);
+            container.innerHTML = '<div style="padding:20px;color:red;">加载失败: ' + err.message + '</div>';
+        });
+    </script>
+</body>
+</html>

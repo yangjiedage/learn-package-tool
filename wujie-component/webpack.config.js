@@ -119,6 +119,7 @@ module.exports = (env, argv) => {
       clean: true,
       library: 'pnpm-tool',
       libraryTarget: 'umd',
+      publicPath: 'http://localhost:3002/',
     },
     module: {
       rules: [
@@ -164,11 +165,13 @@ module.exports = (env, argv) => {
     ],
     devServer: {
       hot: true,
-      port: 3001,
+      port: 3002,
       open: false,
       historyApiFallback: true,
       headers: {
         'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Headers': '*',
+        'Access-Control-Allow-Methods': '*',
       },
     },
   };
